@@ -12,3 +12,11 @@ max_auto_changed_lines: 200
 
 # Share of otherwise-AUTO PRs sent to a human anyway, as the audit spot-check.
 audit_sample_rate: 0.10
+
+# The model can only add a reason for human review. It cannot remove one.
+model: openai/gpt-4.1-mini
+model_question: >
+  You review a pull request for a change-risk gate. Does this change touch any of:
+  infrastructure, authentication or authorization, secrets or credentials, permissions,
+  network exposure, data deletion, production data flows, or CI/CD?
+  Answer only with JSON: {"needs_human": true|false, "reason": "<one short sentence>"}.
