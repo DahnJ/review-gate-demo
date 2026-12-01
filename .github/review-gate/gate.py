@@ -32,25 +32,34 @@ def in_audit_sample(pr_number: str) -> bool:
     return digest[0] / 256 < RULES["audit_sample_rate"]
 
 
-def model_reason_for_human_review(pr: dict, files: list) -> str | None:
-    """Ask a model whether the change needs a human; return its reason, or None for no."""
+def model_reasons_for_human_review(pr: dict, files: list) -> list[str]:
+    """Ask Jev one yes/no question per risk category; return a reason for each likely yes."""
     diff = "\n".join(f"--- {f['filename']}\n{f.get('patch', '(binary or too large)')}" for f in files)
-    prompt = RULES["model_question"] + f"\n\nPR title: {pr['title']}\nPR body: {pr['body'] or ''}\n\n{diff[:20000]}"
+    payload = {
+        "model": RULES["model"],
+        "state": {"title": pr["title"], "description": pr["body"] or "", "diff": diff},
+        "questions": {
+            category: {"type": "noul", "instructions": question}
+            for category, question in RULES["model_questions"].items()
+        },
+    }
     request = urllib.request.Request(
-        "https://models.github.ai/inference/chat/completions",
-        data=json.dumps({
-            "model": RULES["model"],
-            "messages": [{"role": "user", "content": prompt}],
-            "response_format": {"type": "json_object"},
-        }).encode(),
-        headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Content-Type": "application/json"},
+        "https://api.typesafe.ai/v1/systemone",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {os.environ['JEV_API_KEY']}", "Content-Type": "application/json"},
     )
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            answer = json.loads(json.load(response)["choices"][0]["message"]["content"])
-        return f"model: {answer['reason']}" if answer["needs_human"] else None
+            answers = json.load(response)["answers"]
+        probabilities = {category: answers[category]["noul"] for category in RULES["model_questions"]}
     except Exception as error:  # noqa: BLE001 - any model failure must route the PR to a human
-        return f"model check failed, so a human reviews: {error}"
+        return [f"model check failed, so a human reviews: {error}"]
+    print("Jev probabilities:", json.dumps(probabilities))
+    return [
+        f"model: P({category}) = {probability:.2f}"
+        for category, probability in probabilities.items()
+        if probability >= RULES["model_threshold"]
+    ]
 
 
 pr = gh_api_object(f"repos/{REPO}/pulls/{PR}")
@@ -66,9 +75,7 @@ reasons = [
 changed_lines = sum(f["additions"] + f["deletions"] for f in files)
 if changed_lines > RULES["max_auto_changed_lines"]:
     reasons.append(f"{changed_lines} changed lines > {RULES['max_auto_changed_lines']}")
-model_reason = model_reason_for_human_review(pr, files)
-if model_reason:
-    reasons.append(model_reason)
+reasons += model_reasons_for_human_review(pr, files)
 if not reasons and in_audit_sample(PR):
     reasons.append("random audit sample")
 

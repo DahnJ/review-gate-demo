@@ -14,9 +14,12 @@ max_auto_changed_lines: 200
 audit_sample_rate: 0.10
 
 # The model can only add a reason for human review. It cannot remove one.
-model: openai/gpt-4.1-mini
-model_question: >
-  You review a pull request for a change-risk gate. Does this change touch any of:
-  infrastructure, authentication or authorization, secrets or credentials, permissions,
-  network exposure, data deletion, production data flows, or CI/CD?
-  Answer only with JSON: {"needs_human": true|false, "reason": "<one short sentence>"}.
+# Each question is a Jev Noul: the probability that the answer is yes.
+model: jev-latest
+model_threshold: 0.5
+model_questions:
+  infrastructure: Does the change in `diff` alter infrastructure, deployment or cloud resources?
+  auth: Does the change in `diff` alter authentication, authorization or who may do what?
+  secrets: Does the change in `diff` add, move or expose a secret, key, token or credential?
+  data_deletion: Does the change in `diff` delete or overwrite stored data?
+  ci_cd: Does the change in `diff` alter the CI/CD pipeline or how code is built and released?

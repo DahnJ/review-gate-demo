@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
   pull-requests: read
-  models: read
 
 jobs:
   review-gate:
@@ -21,4 +20,5 @@ jobs:
       - run: python .github/review-gate/gate.py
         env:
           GH_TOKEN: ${{ github.token }}
+          JEV_API_KEY: ${{ secrets.JEV_API_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
