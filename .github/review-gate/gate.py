@@ -15,10 +15,14 @@ REPO = os.environ["GITHUB_REPOSITORY"]
 PR = os.environ["PR_NUMBER"]
 
 
-def gh_api(path: str) -> list | dict:
+def gh_api_object(path: str) -> dict:
+    out = subprocess.run(["gh", "api", path], check=True, capture_output=True, text=True)
+    return json.loads(out.stdout)
+
+
+def gh_api_list(path: str) -> list:
     out = subprocess.run(["gh", "api", "--paginate", "--slurp", path], check=True, capture_output=True, text=True)
-    pages = json.loads(out.stdout)
-    return [item for page in pages for item in page] if isinstance(pages[0], list) else pages[0]
+    return [item for page in json.loads(out.stdout) for item in page]
 
 
 def in_audit_sample(pr_number: str) -> bool:
@@ -27,9 +31,9 @@ def in_audit_sample(pr_number: str) -> bool:
     return digest[0] / 256 < RULES["audit_sample_rate"]
 
 
-pr = gh_api(f"repos/{REPO}/pulls/{PR}")
-files = gh_api(f"repos/{REPO}/pulls/{PR}/files")
-reviews = gh_api(f"repos/{REPO}/pulls/{PR}/reviews")
+pr = gh_api_object(f"repos/{REPO}/pulls/{PR}")
+files = gh_api_list(f"repos/{REPO}/pulls/{PR}/files")
+reviews = gh_api_list(f"repos/{REPO}/pulls/{PR}/reviews")
 
 reasons = [
     f"`{f['filename']}` matches `{pattern}`"
@@ -43,7 +47,8 @@ if changed_lines > RULES["max_auto_changed_lines"]:
 if not reasons and in_audit_sample(PR):
     reasons.append("random audit sample")
 
-latest_review_by_user = {r["user"]["login"]: r["state"] for r in reviews}
+APPROVAL_STATES = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+latest_review_by_user = {r["user"]["login"]: r["state"] for r in reviews if r["state"] in APPROVAL_STATES}
 approvers = [u for u, state in latest_review_by_user.items() if state == "APPROVED" and u != pr["user"]["login"]]
 
 decision = "HUMAN" if reasons else "AUTO"
