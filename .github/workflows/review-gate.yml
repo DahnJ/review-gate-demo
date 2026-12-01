@@ -1,7 +1,9 @@
 name: review-gate
 
+# pull_request_target runs this file from the base branch, so a PR cannot edit its own gate.
+# Safe only because the gate never checks out or runs the PR's code.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:

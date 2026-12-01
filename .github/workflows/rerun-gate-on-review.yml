@@ -18,6 +18,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow review-gate.yml --commit "$HEAD_SHA" \
-            --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
+            --event pull_request_target --limit 1 --json databaseId --jq '.[0].databaseId')
           test -n "$run_id" || { echo "No review-gate run for $HEAD_SHA"; exit 1; }
           gh run rerun "$run_id" -R "$GITHUB_REPOSITORY"
