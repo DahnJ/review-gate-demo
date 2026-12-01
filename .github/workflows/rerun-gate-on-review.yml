@@ -1,0 +1,23 @@
+name: rerun-gate-on-review
+
+# A review re-runs the PR's own review-gate run. A separate run would add a second
+# review-gate check, and branch protection blocks the merge while any of them is red.
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow review-gate.yml --commit "$HEAD_SHA" \
+            --event pull_request --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run_id" || { echo "No review-gate run for $HEAD_SHA"; exit 1; }
+          gh run rerun "$run_id" -R "$GITHUB_REPOSITORY"
